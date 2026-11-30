@@ -52,9 +52,15 @@ const FIREBASE_CONFIG = {
   appId: "1:1070521178456:web:448844a4127d729cfaad2d",
 };
 
+// CODES D'ACCES : un code unique de 4 chiffres entre guillemets par ligne.
+// Pour ajouter un maitre du jeu, ajoutez une ligne comme : "4826": "master",
+// Gardez cette liste identique dans script.js et public/script.js.
 const ACCESS_CODES = {
   "0000": "player",
   "1702": "master",
+  "1389": "master",
+  "5084": "master",
+  "7642": "master",
 };
 const MIN_ROOM_NUMBER = 1;
 const MAX_ROOM_NUMBER = 99;
