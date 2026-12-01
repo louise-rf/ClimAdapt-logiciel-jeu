@@ -319,7 +319,13 @@ function buildDefaultAchievementProgress() {
     modeOneStartedAt: 0,
     modeOneFirstSelectionAt: 0,
     roundOneFinalIds: [],
+    roundOneFinalScore: 0,
+    roundOneFinalOtherCategorySelected: false,
+    roundOneFinalOtherCategoryText: "",
     roundTwoFinalIds: [],
+    roundTwoFinalScore: 0,
+    roundTwoFinalOtherCategorySelected: false,
+    roundTwoFinalOtherCategoryText: "",
     modeThreeSeenIds: {},
     everSelectedIds: {},
   };
@@ -1623,6 +1629,11 @@ function sanitizeAchievementIdMap(value) {
   }, {});
 }
 
+function sanitizeRoundFinalScore(value) {
+  const score = Number(value);
+  return Number.isFinite(score) ? Math.max(0, Math.min(10, score)) : 0;
+}
+
 function sanitizeAchievementProgress(value) {
   const next = buildDefaultAchievementProgress();
   if (!value || typeof value !== "object") {
@@ -1632,7 +1643,13 @@ function sanitizeAchievementProgress(value) {
   next.modeOneStartedAt = Number(value.modeOneStartedAt) || 0;
   next.modeOneFirstSelectionAt = Number(value.modeOneFirstSelectionAt) || 0;
   next.roundOneFinalIds = sanitizeAchievementIdArray(value.roundOneFinalIds);
+  next.roundOneFinalScore = sanitizeRoundFinalScore(value.roundOneFinalScore);
+  next.roundOneFinalOtherCategorySelected = Boolean(value.roundOneFinalOtherCategorySelected);
+  next.roundOneFinalOtherCategoryText = String(value.roundOneFinalOtherCategoryText || "");
   next.roundTwoFinalIds = sanitizeAchievementIdArray(value.roundTwoFinalIds);
+  next.roundTwoFinalScore = sanitizeRoundFinalScore(value.roundTwoFinalScore);
+  next.roundTwoFinalOtherCategorySelected = Boolean(value.roundTwoFinalOtherCategorySelected);
+  next.roundTwoFinalOtherCategoryText = String(value.roundTwoFinalOtherCategoryText || "");
   next.modeThreeSeenIds = sanitizeAchievementIdMap(value.modeThreeSeenIds);
   next.everSelectedIds = sanitizeAchievementIdMap(value.everSelectedIds);
   return next;
@@ -1765,6 +1782,11 @@ function getSelectedActionsFromState(state) {
 
 function getSelectedActionIdsFromState(state) {
   return getSelectedActionsFromState(state).map((action) => String(action.id));
+}
+
+function getActionsFromIds(ids) {
+  const selectedIds = new Set(sanitizeAchievementIdArray(ids));
+  return actions.filter((action) => selectedIds.has(String(action.id)));
 }
 
 function getOtherCategoryBonus(state) {
@@ -3635,6 +3657,115 @@ function renderScoreBlock(state) {
   syncChartFromState(state);
 }
 
+function renderMasterRoundSummary(state) {
+  const box = document.getElementById("masterRoundSummary");
+  const title = document.getElementById("masterRoundSummaryTitle");
+  const score = document.getElementById("masterRoundSummaryScore");
+  const actionsContainer = document.getElementById("masterRoundSummaryActions");
+
+  if (!box || !title || !score || !actionsContainer) {
+    return;
+  }
+
+  const progress = sanitizeAchievementProgress(state?.achievementProgress);
+  const currentMode = Number(state?.mode);
+  const summary = currentMode === 2
+    ? {
+        roundNumber: 1,
+        actionIds: progress.roundOneFinalIds,
+        finalScore: progress.roundOneFinalScore,
+        otherCategorySelected: progress.roundOneFinalOtherCategorySelected,
+        otherCategoryText: progress.roundOneFinalOtherCategoryText,
+      }
+    : currentMode === 3
+    ? {
+        roundNumber: 2,
+        actionIds: progress.roundTwoFinalIds,
+        finalScore: progress.roundTwoFinalScore,
+        otherCategorySelected: progress.roundTwoFinalOtherCategorySelected,
+        otherCategoryText: progress.roundTwoFinalOtherCategoryText,
+      }
+    : null;
+  const visible = isCurrentUserMaster() && Boolean(summary);
+
+  box.classList.toggle("hidden", !visible);
+  box.setAttribute("aria-hidden", visible ? "false" : "true");
+
+  if (!visible) {
+    actionsContainer.replaceChildren();
+    return;
+  }
+
+  title.textContent = `Sélection finale de la manche ${summary.roundNumber}`;
+  score.textContent = `Score final : ${formatCreditAmount(summary.finalScore)} / 10`;
+  actionsContainer.replaceChildren();
+
+  const selectedActions = getActionsFromIds(summary.actionIds);
+  const otherCategorySelected = Boolean(summary.otherCategorySelected);
+  const totalActionCount = selectedActions.length + (otherCategorySelected ? 1 : 0);
+  const count = document.createElement("p");
+  count.className = "master-round-summary__count";
+  count.textContent = totalActionCount === 1
+    ? "1 action sélectionnée"
+    : `${totalActionCount} actions sélectionnées`;
+  actionsContainer.appendChild(count);
+
+  const groupedActions = new Map();
+  selectedActions.forEach((action) => {
+    const category = String(action.cat || "Autres actions").trim() || "Autres actions";
+    if (!groupedActions.has(category)) {
+      groupedActions.set(category, []);
+    }
+    groupedActions.get(category).push(action);
+  });
+
+  groupedActions.forEach((categoryActions, category) => {
+    const group = document.createElement("section");
+    group.className = "master-round-summary__group";
+
+    const heading = document.createElement("h4");
+    heading.className = "master-round-summary__category";
+    heading.textContent = category;
+    group.appendChild(heading);
+
+    const list = document.createElement("ul");
+    list.className = "master-round-summary__list";
+    categoryActions.forEach((action) => {
+      const item = document.createElement("li");
+      item.textContent = getActionTitle(action);
+      list.appendChild(item);
+    });
+    group.appendChild(list);
+    actionsContainer.appendChild(group);
+  });
+
+  if (otherCategorySelected) {
+    const group = document.createElement("section");
+    group.className = "master-round-summary__group";
+
+    const heading = document.createElement("h4");
+    heading.className = "master-round-summary__category";
+    heading.textContent = OTHER_RESOURCE_CATEGORY;
+    group.appendChild(heading);
+
+    const list = document.createElement("ul");
+    list.className = "master-round-summary__list";
+    const item = document.createElement("li");
+    const note = String(summary.otherCategoryText || "").trim();
+    item.textContent = note ? `Note libre : ${note}` : "Note libre";
+    list.appendChild(item);
+    group.appendChild(list);
+    actionsContainer.appendChild(group);
+  }
+
+  if (!totalActionCount) {
+    const empty = document.createElement("p");
+    empty.className = "master-round-summary__empty";
+    empty.textContent = "Aucune action sélectionnée.";
+    actionsContainer.appendChild(empty);
+  }
+}
+
 function renderRoomState() {
   if (!roomState) {
     return;
@@ -3650,6 +3781,7 @@ function renderRoomState() {
   renderMasterRiskSetup(roomState);
   renderSelectionState(roomState);
   renderScoreBlock(roomState);
+  renderMasterRoundSummary(roomState);
   renderReflectionBoard(roomState);
   renderAchievementsBadges(roomState);
   syncAchievementToasts(roomState);
@@ -4535,6 +4667,12 @@ async function requestModeChange(nextMode) {
       const selectedActionIdsBeforeReset = selectedActionsBeforeReset.map((action) =>
         String(action.id)
       );
+      const finalScoreBeforeReset = Math.max(
+        0,
+        Math.min(10, Number(next.score) || 0)
+      );
+      const otherCategorySelectedBeforeReset = Boolean(next.otherCategorySelected);
+      const otherCategoryTextBeforeReset = String(next.otherCategoryText || "");
       const usedCreditHalfUnits = getSelectionCreditHalfUnits(selectedActionsBeforeReset);
       next.achievementProgress = sanitizeAchievementProgress(next.achievementProgress);
 
@@ -4550,10 +4688,20 @@ async function requestModeChange(nextMode) {
       } else {
         if (previousMode === 1) {
           next.achievementProgress.roundOneFinalIds = selectedActionIdsBeforeReset;
+          next.achievementProgress.roundOneFinalScore = finalScoreBeforeReset;
+          next.achievementProgress.roundOneFinalOtherCategorySelected =
+            otherCategorySelectedBeforeReset;
+          next.achievementProgress.roundOneFinalOtherCategoryText =
+            otherCategoryTextBeforeReset;
         }
 
         if (previousMode === 2 && nextMode !== 2) {
           next.achievementProgress.roundTwoFinalIds = selectedActionIdsBeforeReset;
+          next.achievementProgress.roundTwoFinalScore = finalScoreBeforeReset;
+          next.achievementProgress.roundTwoFinalOtherCategorySelected =
+            otherCategorySelectedBeforeReset;
+          next.achievementProgress.roundTwoFinalOtherCategoryText =
+            otherCategoryTextBeforeReset;
           if (creditBudgetHalfUnits > 0 && usedCreditHalfUnits < creditBudgetHalfUnits) {
             unlockAchievement(next, "sobriety", now);
           }

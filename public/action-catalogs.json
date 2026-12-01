@@ -21,12 +21,12 @@
   },
   {
     "id": "4-ensam-chaleur",
-    "label": "4-ENSAM (chaleur)",
-    "path": "fiches actions - catalogues types/4-ENSAM (chaleur).csv"
+    "label": "4 - ENSAM (chaleur)",
+    "path": "fiches actions - catalogues types/4 - ENSAM (chaleur).csv"
   },
   {
     "id": "4-ensam-rga-inondation",
-    "label": "4-ENSAM (RGA + inondation)",
-    "path": "fiches actions - catalogues types/4-ENSAM (RGA + inondation).csv"
+    "label": "4 - ENSAM (RGA + inondation)",
+    "path": "fiches actions - catalogues types/4 - ENSAM (RGA + inondation).csv"
   }
 ]

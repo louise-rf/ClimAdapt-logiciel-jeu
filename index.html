@@ -5,14 +5,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Jeu Adaptation</title>
-  <link rel="stylesheet" href="style.css?v=20261201-4" />
+  <link rel="stylesheet" href="style.css?v=20261201-5" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/pdf-lib/dist/pdf-lib.min.js" defer></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js" defer></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js" defer></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-database-compat.js" defer></script>
   <script src="pdf-export-template.js?v=20261030-1" defer></script>
-  <script src="script.js?v=20261201-4" defer></script>
+  <script src="script.js?v=20261201-5" defer></script>
 </head>
 
 <body data-actions-csv="actions_selection.csv?v=20260612-1">
@@ -229,6 +229,18 @@
         <div class="summary-box">
           <h3>Résumé</h3>
           <div id="summaryText">0 action</div>
+        </div>
+
+        <div
+          class="master-round-summary hidden"
+          id="masterRoundSummary"
+          aria-hidden="true"
+        >
+          <div class="master-round-summary__header">
+            <h3 id="masterRoundSummaryTitle">Sélection finale</h3>
+            <strong class="master-round-summary__score" id="masterRoundSummaryScore"></strong>
+          </div>
+          <div id="masterRoundSummaryActions" class="master-round-summary__actions"></div>
         </div>
       </div>
     </div>
