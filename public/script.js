@@ -64,6 +64,8 @@ const ACCESS_CODES = {
   "0000": "player",
   "1702": "master",
   "1358": "master",
+  "1321": "master",
+  "1398": "master",
   "1342": "master",
   "1376": "master",
 };
