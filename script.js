@@ -63,9 +63,9 @@ const FIREBASE_CONFIG = {
 const ACCESS_CODES = {
   "0000": "player",
   "1702": "master",
-  "1389": "master",
-  "5084": "master",
-  "7642": "master",
+  "1358": "master",
+  "1342": "master",
+  "1376": "master",
 };
 const MIN_ROOM_NUMBER = 1;
 const MAX_ROOM_NUMBER = 99;
