@@ -150,6 +150,14 @@ test("les colonnes peuvent etre deplacees et des joueurs supplementaires ne sont
   assert.equal(columns.sessionIndex, 26);
 });
 
+test("le nombre déclaré vient de la configuration de la room", () => {
+  const h = harness();
+  const fields = h.context.identifyColumns_(["ID maître du jeu", "Nombre de joueurs", "Nombre déclaré", "Joueur 1"]);
+  const report = h.context.buildSessionReport_(event, presence, 1000, { expectedPlayerCount: 12 });
+  const row = h.context.buildRow_(report, fields, event.sessionId);
+  assert.deepEqual(Array.from(row), ["0172", 1, 12, "Alice Martin"]);
+});
+
 test("zero joueur est accepte, tous les codes maitres valides sont exportes et un maitre absent est refuse", () => {
   const h = harness();
   const masterOnly = { master: structuredClone(presence.master) };

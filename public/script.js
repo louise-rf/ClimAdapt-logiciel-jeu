@@ -4049,9 +4049,7 @@ async function enqueueSessionSheetExport(state) {
     const errorCode = String(error?.code || "").trim();
     console.error("Impossible de preparer l'export Google Sheets.", error);
     if (errorCode.toUpperCase().includes("PERMISSION_DENIED")) {
-      showMessage(
-        "La session est lancee, mais Firebase a refuse la file Google Sheets (PERMISSION_DENIED). Republiez les regles Firebase."
-      );
+      // La session peut continuer meme si la file Google Sheets n'est pas accessible.
     } else if (errorCode.toUpperCase().includes("NETWORK")) {
       showMessage(
         "La session est lancee, mais la connexion Firebase est indisponible. Rechargez la page puis reessayez."

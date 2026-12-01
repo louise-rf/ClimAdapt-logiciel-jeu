@@ -16,6 +16,7 @@ const COLONNES = {
   masterCode: ["ID maître du jeu", "Code maître", "Code maître du jeu", "Code du maître du jeu", "Code MJ", "Code maître du jeu entré", "Code maître utilisé"],
   masterName: ["Maître du jeu", "Nom du maître du jeu", "Nom du maître", "Nom MJ"],
   playerCount: ["Nombre de joueurs", "Nombre de joueurs connectés", "Nombre joueurs", "Nb joueurs", "Nombre de participants"],
+  declaredPlayerCount: ["Nombre déclaré", "Nombre declare", "Nombre de participants déclaré", "Nombre de participants declare"],
   players: ["Joueurs", "Noms des joueurs", "Nom des joueurs", "Joueurs connectés", "Liste des joueurs", "Participants", "Noms et prénoms des joueurs", "Nom et prénom des joueurs"],
   firstNames: ["Prénoms", "Prénoms des joueurs"],
   lastNames: ["Noms", "Noms de famille", "Noms de famille des joueurs"],
@@ -82,7 +83,7 @@ function synchroniserSessions() {
         if (!presenceByRoom[event.roomNumber]) {
           presenceByRoom[event.roomNumber] = firebaseRequest_("sessionPresence/" + event.roomNumber) || {};
         }
-        const report = buildSessionReport_(event, presenceByRoom[event.roomNumber], snapshotAt);
+        const report = buildSessionReport_(event, presenceByRoom[event.roomNumber], snapshotAt, room);
         ensurePlayerColumns_(sheet, columns, report.players.length);
         const row = buildRow_(report, columns.fields, sessionId);
         const rowNumber = knownSessions.get(sessionId) || sheet.getLastRow() + 1;
@@ -220,7 +221,7 @@ function wasPresentDuringSession_(connection, sessionStartedAt, snapshotAt) {
     (!disconnectedAt || disconnectedAt >= sessionStartedAt);
 }
 
-function buildSessionReport_(event, presence, snapshotAt) {
+function buildSessionReport_(event, presence, snapshotAt, room = {}) {
   const sessionStartedAt = Number(event.sessionStartedAt);
   const timestamp = Number(snapshotAt);
   const master = presence?.[event.masterUid]?.[event.masterConnectionId];
@@ -240,9 +241,14 @@ function buildSessionReport_(event, presence, snapshotAt) {
     if (connection) players.push({ firstName: cleanName_(connection.firstName), lastName: cleanName_(connection.lastName) });
   }
   players.sort((a, b) => `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`, "fr"));
+  const declaredPlayerCount = Number(room.expectedPlayerCount);
   return {
     startedAt: sessionStartedAt, roomNumber: String(event.roomNumber), masterAccessCode: String(master.accessCode),
-    masterName: cleanName_(`${master.firstName || ""} ${master.lastName || ""}`), players,
+    masterName: cleanName_(`${master.firstName || ""} ${master.lastName || ""}`),
+    declaredPlayerCount: Number.isInteger(declaredPlayerCount) && declaredPlayerCount >= 1 && declaredPlayerCount <= 999
+      ? declaredPlayerCount
+      : "",
+    players,
   };
 }
 
@@ -256,6 +262,7 @@ function buildRow_(report, fields, sessionId) {
     date: Utilities.formatDate(new Date(report.startedAt), "Europe/Paris", "dd/MM/yyyy HH:mm:ss"),
     room: report.roomNumber, masterCode: report.masterAccessCode, masterName: report.masterName,
     playerCount: report.players.length,
+    declaredPlayerCount: report.declaredPlayerCount,
     players: report.players.map((player) => cleanName_(`${player.firstName} ${player.lastName}`)).join("\n"),
     firstNames: report.players.map((player) => player.firstName).join("\n"),
     lastNames: report.players.map((player) => player.lastName).join("\n"),
