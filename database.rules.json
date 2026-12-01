@@ -1,0 +1,45 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$roomId": {
+        ".read": "auth != null && $roomId.matches(/^[1-9][0-9]?$/)",
+        ".write": "auth != null && $roomId.matches(/^[1-9][0-9]?$/) && ((!data.exists() && newData.child('masterUid').val() == null && newData.child('mode').val() === 0 && newData.child('resetVersion').val() === 0) || (data.child('masterUid').val() == null && newData.child('masterUid').val() === auth.uid && newData.child('mode').val() === data.child('mode').val() && newData.child('resetVersion').val() === data.child('resetVersion').val()) || (data.child('masterUid').val() === newData.child('masterUid').val() && data.child('mode').val() === newData.child('mode').val() && data.child('resetVersion').val() === data.child('resetVersion').val()) || (data.child('masterUid').val() === auth.uid && newData.child('masterUid').val() === data.child('masterUid').val() && newData.child('resetVersion').val() === data.child('resetVersion').val() + 1) || (data.exists() && data.child('masterUid').val() === auth.uid && !newData.exists()))"
+      }
+    },
+    "sessionPresence": {
+      "$roomId": {
+        ".write": "auth != null && !newData.exists() && root.child('rooms').child($roomId).child('masterUid').val() === auth.uid",
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          "$connectionId": {
+            ".write": "auth != null && auth.uid === $uid && $roomId.matches(/^[1-9][0-9]?$/)",
+            "firstName": { ".validate": "newData.isString() && newData.val().length <= 60" },
+            "lastName": { ".validate": "newData.isString() && newData.val().length <= 60" },
+            "role": { ".validate": "newData.val() === 'player' || newData.val() === 'master'" },
+            "accessCode": { ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}$/)" },
+            "connectedAt": { ".validate": "newData.isNumber()" },
+            "disconnectedAt": { ".validate": "newData.isNumber() && (!data.exists() || newData.val() <= data.val())" },
+            "$other": { ".validate": false }
+          }
+        }
+      }
+    },
+    "sessionSheetQueue": {
+      ".read": false,
+      ".indexOn": ["exported"],
+      "$sessionId": {
+        ".write": "auth != null && ((newData.exists() && !data.exists() && root.child('rooms').child(newData.child('roomNumber').val()).child('masterUid').val() === auth.uid && (root.child('rooms').child(newData.child('roomNumber').val()).child('mode').val() === 1 || root.child('rooms').child(newData.child('roomNumber').val()).child('mode').val() === 2 || root.child('rooms').child(newData.child('roomNumber').val()).child('mode').val() === 3 || root.child('rooms').child(newData.child('roomNumber').val()).child('mode').val() === 4) && root.child('rooms').child(newData.child('roomNumber').val()).child('sessionId').val() === $sessionId) || (newData.exists() && data.exists() && data.child('exported').val() === false && newData.child('exported').val() === false && data.child('roomNumber').val() === newData.child('roomNumber').val() && data.child('sessionId').val() === newData.child('sessionId').val() && data.child('masterUid').val() === auth.uid && newData.child('masterUid').val() === auth.uid && root.child('rooms').child(data.child('roomNumber').val()).child('masterUid').val() === auth.uid && root.child('rooms').child(data.child('roomNumber').val()).child('sessionId').val() === $sessionId) || (!newData.exists() && data.child('masterUid').val() === auth.uid && root.child('rooms').child(data.child('roomNumber').val()).child('masterUid').val() === auth.uid))",
+        ".validate": "newData.hasChildren(['roomNumber', 'sessionId', 'masterUid', 'masterConnectionId', 'sessionStartedAt', 'exported'])",
+        "roomNumber": { ".validate": "newData.isString() && newData.val().matches(/^[1-9][0-9]?$/)" },
+        "sessionId": { ".validate": "newData.isString() && newData.val() === $sessionId && newData.val().length <= 80" },
+        "masterUid": { ".validate": "newData.val() === auth.uid" },
+        "masterConnectionId": { ".validate": "newData.isString() && newData.val() === root.child('rooms').child(newData.parent().child('roomNumber').val()).child('masterConnectionId').val() && root.child('sessionPresence').child(newData.parent().child('roomNumber').val()).child(auth.uid).child(newData.val()).child('role').val() === 'master'" },
+        "sessionStartedAt": { ".validate": "newData.isNumber() && newData.val() === root.child('rooms').child(newData.parent().child('roomNumber').val()).child('sessionStartedAt').val()" },
+        "exported": { ".validate": "newData.val() === false" },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "climadapt-tests",
+  "private": true,
+  "version": "1.0.0",
+  "engines": { "node": "22" },
+  "scripts": { "test": "node --test test/*.test.js" },
+  "dependencies": {
+    "firebase-admin": "^14.5.1"
+  }
+}
