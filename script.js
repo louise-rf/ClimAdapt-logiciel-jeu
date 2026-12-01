@@ -27,6 +27,11 @@ let availableActionCatalogs = [];
 let activeActionsCsvPath = "";
 let actionsLoadToken = 0;
 let playerSessionProfile = null;
+let masterAccessCode = "";
+let participantConnectionId = null;
+let sessionSheetQueueSessionId = null;
+let unsubscribeFirebaseAuth = null;
+let stopParticipantPresence = null;
 
 const DEFAULT_ACTIONS_CSV_PATH =
   document.body?.dataset.actionsCsv || "actions_selection.csv";
@@ -322,6 +327,10 @@ const DEFAULT_ROOM_STATE = {
   masterUid: null,
   mode: 0,
   resetVersion: 0,
+  sessionId: null,
+  sessionStartedAt: 0,
+  finalStartedAt: 0,
+  masterConnectionId: null,
   actionsCatalogPath: DEFAULT_ACTIONS_CSV_PATH,
   selectedIds: {},
   otherCategorySelected: false,
@@ -840,6 +849,10 @@ function consumeRoomDeletionNotice() {
 }
 
 function resetToInitialRoomGate(message) {
+  stopParticipantPresence?.();
+  stopParticipantPresence = null;
+  unsubscribeFirebaseAuth?.();
+  unsubscribeFirebaseAuth = null;
   if (roomRef) {
     roomRef.off();
   }
@@ -850,6 +863,9 @@ function resetToInitialRoomGate(message) {
   roomSubscribed = false;
   roomRef = null;
   sessionRole = null;
+  masterAccessCode = "";
+  participantConnectionId = null;
+  sessionSheetQueueSessionId = null;
   selectedRoomNumber = null;
   currentUser = null;
   isMaster = false;
@@ -1424,6 +1440,7 @@ function handleRoleCodeSubmit() {
     date: getTodayDateString(),
     roomNumber: selectedRoomNumber,
   });
+  masterAccessCode = role === "master" ? normalizedCode : "";
 
   setRoleGateError("Accès autorisé. Chargement...");
   bootstrapApp(role).catch((error) => {
@@ -1480,6 +1497,10 @@ function normalizeRoomState(value) {
   next.reflectionGroupsRevealed = Boolean(next.reflectionGroupsRevealed);
   next.mode = Number(next.mode) || 0;
   next.resetVersion = Number(next.resetVersion) || 0;
+  next.sessionId = String(next.sessionId || "").trim() || null;
+  next.sessionStartedAt = Number(next.sessionStartedAt) || 0;
+  next.finalStartedAt = Number(next.finalStartedAt) || 0;
+  next.masterConnectionId = String(next.masterConnectionId || "").trim() || null;
   next.score = Number(next.score) || 0;
   return next;
 }
@@ -3922,6 +3943,165 @@ function startActionsCsvPolling() {
   }, ACTIONS_CSV_POLL_INTERVAL_MS);
 }
 
+async function enqueueSessionSheetExport(state) {
+  if (
+    !firebaseDb ||
+    !selectedRoomNumber ||
+    !currentUser ||
+    !state?.sessionId ||
+    !state.sessionStartedAt ||
+    !state.masterConnectionId
+  ) {
+    return false;
+  }
+
+  if (sessionSheetQueueSessionId === state.sessionId) {
+    return true;
+  }
+
+  try {
+    await firebaseDb.ref(`sessionSheetQueue/${state.sessionId}`).set({
+      roomNumber: String(selectedRoomNumber),
+      sessionId: state.sessionId,
+      masterUid: currentUser.uid,
+      masterConnectionId: state.masterConnectionId,
+      sessionStartedAt: state.sessionStartedAt,
+      exported: false,
+    });
+    sessionSheetQueueSessionId = state.sessionId;
+    return true;
+  } catch (error) {
+    const errorCode = String(error?.code || "").trim();
+    console.error("Impossible de preparer l'export Google Sheets.", error);
+    if (errorCode.toUpperCase().includes("PERMISSION_DENIED")) {
+      showMessage(
+        "La session est lancee, mais Firebase a refuse la file Google Sheets (PERMISSION_DENIED). Republiez les regles Firebase."
+      );
+    } else if (errorCode.toUpperCase().includes("NETWORK")) {
+      showMessage(
+        "La session est lancee, mais la connexion Firebase est indisponible. Rechargez la page puis reessayez."
+      );
+    } else {
+      showMessage(
+        `La session est lancee, mais son suivi Google Sheets n'a pas pu etre prepare${errorCode ? ` (${errorCode})` : ""}.`
+      );
+    }
+    return false;
+  }
+}
+
+async function ensureMasterSessionSheetTracking(stateOverride = null) {
+  if (
+    sessionRole !== "master" ||
+    !roomRef ||
+    !currentUser ||
+    !participantConnectionId
+  ) {
+    return false;
+  }
+
+  let state = normalizeRoomState(stateOverride || roomState || DEFAULT_ROOM_STATE);
+  if (state.mode < 1 || !state.sessionId || !state.sessionStartedAt) {
+    return false;
+  }
+
+  if (!state.masterConnectionId) {
+    const result = await roomRef.transaction((current) => {
+      const next = normalizeRoomState(current);
+      if (
+        !next ||
+        next.masterUid !== currentUser.uid ||
+        next.mode < 1 ||
+        !next.sessionId ||
+        !next.sessionStartedAt ||
+        next.masterConnectionId
+      ) {
+        return;
+      }
+
+      next.masterConnectionId = participantConnectionId;
+      next.updatedAt = Date.now();
+      return next;
+    });
+
+    if (!result.committed) {
+      return false;
+    }
+
+    state = normalizeRoomState(result.snapshot.val());
+    roomState = state;
+  }
+
+  return enqueueSessionSheetExport(state);
+}
+
+function trackParticipantPresence() {
+  stopParticipantPresence?.();
+  participantConnectionId = null;
+  if (!roomRef || !currentUser || !playerSessionProfile) return;
+
+  const connectedRef = firebaseDb.ref(".info/connected");
+  // Chaque participant ne peut lire/ecrire que sa propre presence. Le serveur
+  // est seul autorise a lire l'ensemble pour le tableau de l'organisatrice.
+  const participantRef = firebaseDb.ref(`sessionPresence/${selectedRoomNumber}/${currentUser.uid}`);
+  const profile = {
+    firstName: playerSessionProfile.firstName,
+    lastName: playerSessionProfile.lastName,
+    role: sessionRole,
+    ...(sessionRole === "master" ? { accessCode: masterAccessCode } : {}),
+  };
+  let connectionRef = null;
+  let active = true;
+  let generation = 0;
+  const markDisconnected = async (ref) => {
+    await ref.transaction((current) => {
+      if (!current || current.disconnectedAt) return;
+      return { ...current, disconnectedAt: firebase.database.ServerValue.TIMESTAMP };
+    });
+    await ref.onDisconnect().cancel();
+  };
+
+  const onConnection = async (snapshot) => {
+    const currentGeneration = ++generation;
+    participantConnectionId = null;
+    if (snapshot.val() !== true || !active) return;
+    const nextConnectionRef = participantRef.push();
+    connectionRef = nextConnectionRef;
+    try {
+      // Les horodatages permettent au serveur de retrouver les presents a chaque
+      // instant de la session, meme si l'export s'execute quelques minutes apres.
+      await nextConnectionRef.onDisconnect().update({
+        disconnectedAt: firebase.database.ServerValue.TIMESTAMP,
+      });
+      if (!active || currentGeneration !== generation) return;
+      await nextConnectionRef.set({ ...profile, connectedAt: firebase.database.ServerValue.TIMESTAMP });
+      if (!active || currentGeneration !== generation) {
+        await markDisconnected(nextConnectionRef);
+        return;
+      }
+      participantConnectionId = nextConnectionRef.key;
+      ensureMasterSessionSheetTracking().catch((error) => {
+        console.error("Impossible de relancer le suivi Google Sheets.", error);
+      });
+    } catch (error) {
+      console.error("Impossible de suivre la presence du participant.", error);
+      if (active) showMessage("Le suivi des participants est indisponible. Reconnectez-vous avant de poursuivre.");
+    }
+  };
+
+  connectedRef.on("value", onConnection);
+  stopParticipantPresence = () => {
+    active = false;
+    generation += 1;
+    participantConnectionId = null;
+    connectedRef.off("value", onConnection);
+    // Garder onDisconnect comme secours en cas de coupure reseau.
+    if (connectionRef) markDisconnected(connectionRef).catch((error) => {
+      console.warn("Impossible de terminer la presence du participant.", error);
+    });
+  };
+}
+
 function initFirebase() {
   if (!window.firebase) {
     showMessage("Firebase SDK manquant.");
@@ -3944,15 +4124,21 @@ function initFirebase() {
     .setPersistence(firebase.auth.Auth.Persistence.LOCAL)
     .catch(() => {});
 
-  firebaseAuth.onAuthStateChanged(async (user) => {
+  unsubscribeFirebaseAuth?.();
+  const activeRoomRef = roomRef;
+  unsubscribeFirebaseAuth = firebaseAuth.onAuthStateChanged(async (user) => {
+    if (roomRef !== activeRoomRef) return;
     currentUser = user;
 
     if (!user) {
+      stopParticipantPresence?.();
+      stopParticipantPresence = null;
       showMessage("Connexion Firebase en cours...");
       return;
     }
 
     await ensureRoomExists();
+    if (roomRef !== activeRoomRef) return;
     isMaster = isCurrentUserMaster();
     updatePermissionUI();
     maybeRender();
@@ -3961,6 +4147,8 @@ function initFirebase() {
       await claimMasterControl();
     }
 
+    if (roomRef !== activeRoomRef) return;
+    trackParticipantPresence();
     ensureRoomSubscription();
   });
 
@@ -4041,6 +4229,12 @@ function ensureRoomSubscription() {
     roomState = normalizeRoomState(snapshot.val());
     roomReady = true;
     isMaster = isCurrentUserMaster();
+
+    if (isMaster && participantConnectionId) {
+      ensureMasterSessionSheetTracking().catch((error) => {
+        console.error("Impossible de relancer le suivi Google Sheets.", error);
+      });
+    }
     const nextCatalogPath = getRoomActionsCatalogPath(roomState);
     const catalogChanged =
       normalizeCatalogPathKey(nextCatalogPath) !==
@@ -4229,10 +4423,18 @@ async function requestModeChange(nextMode) {
     return;
   }
 
+  if (nextMode === 2 && !participantConnectionId && !roomState?.masterConnectionId) {
+    showMessage("Connexion en cours : attendez quelques instants avant de lancer la manche 2.");
+    return;
+  }
+  const newSessionId = roomRef.push().key;
+  let committedState = null;
   try {
-    await roomRef.transaction((current) => {
+    const changeMode = (current) => {
+      if (!current || current.masterUid !== currentUser.uid) return;
       const next = normalizeRoomState(current);
       const previousMode = Number(next.mode) || 0;
+      if (previousMode === nextMode) return;
       const now = Date.now();
       const selectedActionsBeforeReset = getSelectedActionsFromState(next);
       const selectedActionIdsBeforeReset = selectedActionsBeforeReset.map((action) =>
@@ -4242,6 +4444,11 @@ async function requestModeChange(nextMode) {
       next.achievementProgress = sanitizeAchievementProgress(next.achievementProgress);
 
       if (nextMode === 1) {
+        next.sessionId = newSessionId;
+        next.sessionStartedAt = firebase.database.ServerValue.TIMESTAMP;
+        next.finalStartedAt = null;
+        next.roundTwoStartedAt = null;
+        next.masterConnectionId = participantConnectionId || null;
         next.achievements = buildDefaultAchievements();
         next.achievementProgress = buildDefaultAchievementProgress();
         next.achievementProgress.modeOneStartedAt = now;
@@ -4259,10 +4466,15 @@ async function requestModeChange(nextMode) {
 
         if (nextMode === 3 && previousMode !== 3) {
           next.achievementProgress.modeThreeSeenIds = {};
+          next.finalStartedAt = firebase.database.ServerValue.TIMESTAMP;
         }
       }
 
       next.mode = nextMode;
+      next.sessionId = next.sessionId || newSessionId;
+      if (nextMode === 2 && previousMode === 1) {
+        next.roundTwoStartedAt = firebase.database.ServerValue.TIMESTAMP;
+      }
       next.resetVersion = (Number(next.resetVersion) || 0) + 1;
 
       if (nextMode === 1 || nextMode === 2 || nextMode === 3 || nextMode === 4) {
@@ -4279,7 +4491,11 @@ async function requestModeChange(nextMode) {
 
       next.updatedAt = now;
       return next;
-    });
+    };
+
+    const result = await roomRef.transaction(changeMode);
+    if (!result.committed) return;
+    committedState = normalizeRoomState(result.snapshot.val());
   } catch (error) {
     console.error(error);
     showMessage("Impossible de changer de manche.");
@@ -4287,6 +4503,10 @@ async function requestModeChange(nextMode) {
   }
 
   resetOtherCategoryClientState();
+
+  if (nextMode === 1) {
+    await ensureMasterSessionSheetTracking(committedState);
+  }
 }
 
 async function requestOtherCategoryTextSave(value) {
@@ -4550,6 +4770,19 @@ async function requestReset() {
   try {
     roomDeletionPending = true;
     resetOtherCategoryClientState(true);
+    const sessionId = String(roomState?.sessionId || "").trim();
+    if (sessionId) {
+      try {
+        await firebaseDb.ref(`sessionSheetQueue/${sessionId}`).remove();
+      } catch (error) {
+        console.warn("La file Google Sheets n'existait pas ou ne pouvait pas etre supprimee.", error);
+      }
+    }
+    try {
+      await firebaseDb.ref(`sessionPresence/${selectedRoomNumber}`).remove();
+    } catch (error) {
+      console.warn("Les presences Firebase n'ont pas pu etre supprimees.", error);
+    }
     await roomRef.remove();
     redirectToInitialRoomScreen("La room a été réinitialisée.");
   } catch (error) {
