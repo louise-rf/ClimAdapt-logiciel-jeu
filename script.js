@@ -329,6 +329,8 @@ const DEFAULT_ROOM_STATE = {
   masterUid: null,
   mode: 0,
   resetVersion: 0,
+  expectedPlayerCount: 0,
+  expectedPlayerCountAttested: false,
   sessionId: null,
   sessionStartedAt: 0,
   finalStartedAt: 0,
@@ -611,6 +613,33 @@ function sanitizeTopRisks(value) {
     .slice(0, 3);
 }
 
+const MAX_EXPECTED_PLAYER_COUNT = 999;
+
+function parseExpectedPlayerCount(value) {
+  const normalizedValue = String(value ?? "").trim();
+  if (!/^\d+$/.test(normalizedValue)) {
+    return 0;
+  }
+
+  const count = Number(normalizedValue);
+  if (!Number.isInteger(count) || count < 1 || count > MAX_EXPECTED_PLAYER_COUNT) {
+    return 0;
+  }
+
+  return count;
+}
+
+function hasConfiguredExpectedPlayerCount(state) {
+  return (
+    parseExpectedPlayerCount(state?.expectedPlayerCount) > 0 &&
+    Boolean(state?.expectedPlayerCountAttested)
+  );
+}
+
+function hasCompletedMasterSetup(state) {
+  return hasConfiguredTopRisks(state) && hasConfiguredExpectedPlayerCount(state);
+}
+
 function hasConfiguredTopRisks(state) {
   return sanitizeTopRisks(state?.topRisks).length === 3;
 }
@@ -739,6 +768,36 @@ function getMasterActionCatalogValue() {
   return sanitizeActionsCatalogPath(
     String(getMasterActionCatalogSelectElement()?.value || "").trim()
   );
+}
+
+function getMasterExpectedPlayerCountElement() {
+  return document.getElementById("masterExpectedPlayerCount");
+}
+
+function getMasterExpectedPlayerCountValue() {
+  return String(getMasterExpectedPlayerCountElement()?.value || "").trim();
+}
+
+function getMasterPlayerCountAttestationElement() {
+  return document.getElementById("masterPlayerCountAttestation");
+}
+
+function renderMasterParticipantSetup(state) {
+  if (masterRiskSetupDirty) {
+    return;
+  }
+
+  const countInput = getMasterExpectedPlayerCountElement();
+  if (countInput) {
+    countInput.value = hasConfiguredExpectedPlayerCount(state)
+      ? String(state.expectedPlayerCount)
+      : "";
+  }
+
+  const attestation = getMasterPlayerCountAttestationElement();
+  if (attestation) {
+    attestation.checked = hasConfiguredExpectedPlayerCount(state);
+  }
 }
 
 function renderMasterRiskSelectOptions(selectedValues = []) {
@@ -903,6 +962,8 @@ function resetToInitialRoomGate(message) {
   const selectedRoomLabel = document.getElementById("selectedRoomLabel");
   const firstNameInput = document.getElementById("playerFirstNameInput");
   const lastNameInput = document.getElementById("playerLastNameInput");
+  const expectedPlayerCountInput = getMasterExpectedPlayerCountElement();
+  const playerCountAttestation = getMasterPlayerCountAttestationElement();
 
   if (roomInput) {
     roomInput.value = "";
@@ -933,6 +994,14 @@ function resetToInitialRoomGate(message) {
   if (lastNameInput) {
     lastNameInput.value = "";
     lastNameInput.disabled = false;
+  }
+
+  if (expectedPlayerCountInput) {
+    expectedPlayerCountInput.value = "";
+  }
+
+  if (playerCountAttestation) {
+    playerCountAttestation.checked = false;
   }
 
   savePlayerSessionProfile(null);
@@ -1499,6 +1568,9 @@ function normalizeRoomState(value) {
   next.reflectionGroupsRevealed = Boolean(next.reflectionGroupsRevealed);
   next.mode = Number(next.mode) || 0;
   next.resetVersion = Number(next.resetVersion) || 0;
+  next.expectedPlayerCount = parseExpectedPlayerCount(next.expectedPlayerCount);
+  next.expectedPlayerCountAttested =
+    next.expectedPlayerCount > 0 && Boolean(next.expectedPlayerCountAttested);
   next.sessionId = String(next.sessionId || "").trim() || null;
   next.sessionStartedAt = Number(next.sessionStartedAt) || 0;
   next.finalStartedAt = Number(next.finalStartedAt) || 0;
@@ -2940,7 +3012,7 @@ function renderMasterRiskSetup(state) {
   const shouldShowSetup =
     Number(state?.mode) === 0 &&
     isCurrentUserMaster() &&
-    !hasConfiguredTopRisks(state);
+    !hasCompletedMasterSetup(state);
 
   if (!shouldShowSetup) {
     masterRiskSetupDirty = false;
@@ -2957,6 +3029,7 @@ function renderMasterRiskSetup(state) {
 
   renderMasterRiskSelectOptions(selectedValues);
   renderMasterActionCatalogOptions(selectedCatalogPath);
+  renderMasterParticipantSetup(state);
 }
 
 function initChart(initialHistory = [0]) {
@@ -3012,7 +3085,7 @@ function renderModeUI(nextMode) {
   const showMasterRiskSetup =
     nextMode === 0 &&
     isCurrentUserMaster() &&
-    !hasConfiguredTopRisks(roomState);
+    !hasCompletedMasterSetup(roomState);
   const homeScreen = document.getElementById("homeScreen");
   const masterRiskSetupScreen = document.getElementById(
     "masterRiskSetupScreen"
@@ -4267,6 +4340,26 @@ async function handleMasterRiskSetupSubmit() {
     return;
   }
 
+  const expectedPlayerCount = parseExpectedPlayerCount(
+    getMasterExpectedPlayerCountValue()
+  );
+  if (!expectedPlayerCount) {
+    setMasterRiskSetupError(
+      "Indiquez un nombre de joueurs et joueuses entre 1 et 999."
+    );
+    getMasterExpectedPlayerCountElement()?.focus();
+    return;
+  }
+
+  const attestation = getMasterPlayerCountAttestationElement();
+  if (!attestation?.checked) {
+    setMasterRiskSetupError(
+      "Cochez l'attestation pour confirmer le nombre de participants."
+    );
+    attestation?.focus();
+    return;
+  }
+
   const selectedValues = getMasterRiskSelectValues();
   const firstMissingSelect = selects.find(
     (select) => !String(select.value || "").trim()
@@ -4309,6 +4402,8 @@ async function handleMasterRiskSetupSubmit() {
         normalizeCatalogPathKey(selectedCatalogPath);
       didCatalogChange = catalogChanged;
 
+      next.expectedPlayerCount = expectedPlayerCount;
+      next.expectedPlayerCountAttested = true;
       next.topRisks = topRisks;
       next.actionsCatalogPath = selectedCatalogPath;
       if (catalogChanged) {
@@ -4816,6 +4911,15 @@ function startWorkshop() {
     return;
   }
 
+  if (!hasConfiguredExpectedPlayerCount(roomState)) {
+    setMasterRiskSetupError(
+      "Indiquez le nombre de joueurs et cochez l'attestation."
+    );
+    renderMasterRiskSetup(roomState || DEFAULT_ROOM_STATE);
+    getMasterExpectedPlayerCountElement()?.focus();
+    return;
+  }
+
   if (!hasConfiguredTopRisks(roomState)) {
     setMasterRiskSetupError("Choisissez d'abord vos 3 risques climatiques.");
     renderMasterRiskSetup(roomState || DEFAULT_ROOM_STATE);
@@ -5236,6 +5340,8 @@ function initRoleGate() {
   const masterRiskSetupForm = document.getElementById("masterRiskSetupForm");
   const masterRiskSelects = getMasterRiskSelectElements();
   const masterActionCatalogSelect = getMasterActionCatalogSelectElement();
+  const expectedPlayerCountInput = getMasterExpectedPlayerCountElement();
+  const playerCountAttestation = getMasterPlayerCountAttestationElement();
 
   showRoomGateStep();
   setRoomGateError(roomDeletionNotice);
@@ -5312,6 +5418,16 @@ function initRoleGate() {
   });
 
   masterActionCatalogSelect?.addEventListener("change", () => {
+    masterRiskSetupDirty = true;
+    setMasterRiskSetupError("");
+  });
+
+  expectedPlayerCountInput?.addEventListener("input", () => {
+    masterRiskSetupDirty = true;
+    setMasterRiskSetupError("");
+  });
+
+  playerCountAttestation?.addEventListener("change", () => {
     masterRiskSetupDirty = true;
     setMasterRiskSetupError("");
   });

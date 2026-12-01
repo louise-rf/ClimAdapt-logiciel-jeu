@@ -5,14 +5,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Jeu Adaptation</title>
-  <link rel="stylesheet" href="style.css?v=20260716-4" />
+  <link rel="stylesheet" href="style.css?v=20261201-4" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/pdf-lib/dist/pdf-lib.min.js" defer></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js" defer></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js" defer></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-database-compat.js" defer></script>
   <script src="pdf-export-template.js?v=20261030-1" defer></script>
-  <script src="script.js?v=20261201-2" defer></script>
+  <script src="script.js?v=20261201-3" defer></script>
 </head>
 
 <body data-actions-csv="actions_selection.csv?v=20260612-1">
@@ -249,8 +249,8 @@
     </div>
 
     <section id="masterRiskSetupScreen" class="home-screen hidden">
-      <div class="home-screen__content home-screen__content--setup">
-        <div class="home-screen__text home-screen__text--setup">
+      <div class="home-screen__content home-screen__content--setup master-risk-setup__columns">
+        <div class="home-screen__text master-risk-setup__copy">
           <h1 class="home-screen__title">
             Definissez le <span class="home-screen__title-highlight">top 3</span><br> des risques climatiques
           </h1>
@@ -259,8 +259,38 @@
             Choisissez les 3 aléas climatiques prioritaires de votre atelier. Ce top 3 sera repris automatiquement dans la partie
             <strong>Top 3 de vos risques climatiques</strong> pendant les manches 2 et 3.
           </p>
+        </div>
 
+        <div class="master-risk-setup__panel">
           <form class="role-gate__form risk-setup-form" id="masterRiskSetupForm">
+            <div class="risk-setup__intro">
+              <h2 class="risk-setup__title">Sélectionnez les 3 risques prioritaires</h2>
+            </div>
+
+            <div class="master-participant-setup">
+              <div class="risk-setup__field master-participant-setup__field">
+                <label class="role-gate__label" for="masterExpectedPlayerCount">
+                  Nombre de joueurs / joueuses
+                </label>
+                <input
+                  id="masterExpectedPlayerCount"
+                  class="role-gate__input master-participant-setup__input"
+                  type="number"
+                  min="1"
+                  max="999"
+                  step="1"
+                  inputmode="numeric"
+                  autocomplete="off"
+                  aria-required="true"
+                />
+              </div>
+
+              <label class="role-gate__checkbox-label master-participant-setup__attestation" for="masterPlayerCountAttestation">
+                <input id="masterPlayerCountAttestation" class="role-gate__checkbox" type="checkbox" />
+                <span>J'atteste que ce nombre correspond a la realite de l'atelier.</span>
+              </label>
+            </div>
+
             <div class="risk-setup__grid">
               <div class="risk-setup__field">
                 <label class="role-gate__label" for="masterRiskSelect1">Risque 1</label>
