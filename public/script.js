@@ -3703,6 +3703,7 @@ function renderMasterRoundSummary(state) {
   const selectedActions = getActionsFromIds(summary.actionIds);
   const otherCategorySelected = Boolean(summary.otherCategorySelected);
   const totalActionCount = selectedActions.length + (otherCategorySelected ? 1 : 0);
+  const displayNumberMap = buildDisplayedActionNumberMap();
   const count = document.createElement("p");
   count.className = "master-round-summary__count";
   count.textContent = totalActionCount === 1
@@ -3732,7 +3733,7 @@ function renderMasterRoundSummary(state) {
     list.className = "master-round-summary__list";
     categoryActions.forEach((action) => {
       const item = document.createElement("li");
-      item.textContent = getActionTitle(action);
+      item.textContent = String(displayNumberMap.get(String(action.id)) || action.id);
       list.appendChild(item);
     });
     group.appendChild(list);
