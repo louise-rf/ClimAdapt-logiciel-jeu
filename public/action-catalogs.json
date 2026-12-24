@@ -28,5 +28,15 @@
     "id": "4-ensam-rga-inondation",
     "label": "4 - ENSAM (RGA + inondation)",
     "path": "fiches actions - catalogues types/4 - ENSAM (RGA + inondation).csv"
+  },
+  {
+    "id": "5-nantes-atlanteo-conseil",
+    "label": "5 - Nantes (Atlanteo Conseil)",
+    "path": "fiches actions - catalogues types/5 - Nantes (Atlanteo Conseil).csv"
+  },
+  {
+    "id": "6-univ-rennes-campus-beaulieu",
+    "label": "6 - Univ Rennes (Campus Beaulieu)",
+    "path": "fiches actions - catalogues types/6 - Univ Rennes (Campus Beaulieu).csv"
   }
 ]

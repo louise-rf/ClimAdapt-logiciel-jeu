@@ -4,8 +4,8 @@
     ".write": false,
     "rooms": {
       "$roomId": {
-        ".read": "auth != null && $roomId.matches(/^[1-9][0-9]?$/)",
-        ".write": "auth != null && $roomId.matches(/^[1-9][0-9]?$/) && ((!data.exists() && newData.child('masterUid').val() == null && newData.child('mode').val() === 0 && newData.child('resetVersion').val() === 0) || (data.child('masterUid').val() == null && newData.child('masterUid').val() === auth.uid && newData.child('mode').val() === data.child('mode').val() && newData.child('resetVersion').val() === data.child('resetVersion').val()) || (data.child('masterUid').val() === newData.child('masterUid').val() && data.child('mode').val() === newData.child('mode').val() && data.child('resetVersion').val() === data.child('resetVersion').val()) || (data.child('masterUid').val() === auth.uid && newData.child('masterUid').val() === data.child('masterUid').val() && newData.child('resetVersion').val() === data.child('resetVersion').val() + 1) || (data.exists() && data.child('masterUid').val() === auth.uid && !newData.exists()))"
+        ".read": "auth != null && ($roomId.matches(/^[1-9][0-9]?$/) || $roomId.matches(/^(1702|1358|1321|1398|1342|1365|1376|1402)$/)) && (!$roomId.matches(/^[0-9]{4}$/) || !data.exists() || data.child('masterUid').val() === auth.uid)",
+        ".write": "auth != null && (($roomId.matches(/^[1-9][0-9]?$/) && ((!data.exists() && newData.child('masterUid').val() == null && newData.child('mode').val() === 0 && newData.child('resetVersion').val() === 0) || (data.child('masterUid').val() == null && newData.child('masterUid').val() === auth.uid && newData.child('mode').val() === data.child('mode').val() && newData.child('resetVersion').val() === data.child('resetVersion').val()) || (data.child('masterUid').val() === newData.child('masterUid').val() && data.child('mode').val() === newData.child('mode').val() && data.child('resetVersion').val() === newData.child('resetVersion').val()) || (data.child('masterUid').val() === auth.uid && newData.child('masterUid').val() === data.child('masterUid').val() && newData.child('resetVersion').val() === data.child('resetVersion').val() + 1) || (data.exists() && data.child('masterUid').val() === auth.uid && !newData.exists()))) || ($roomId.matches(/^(1702|1358|1321|1398|1342|1365|1376|1402)$/) && ((!data.exists() && newData.child('masterUid').val() === auth.uid && newData.child('mode').val() === 0 && newData.child('resetVersion').val() === 0) || (data.child('masterUid').val() === auth.uid && newData.child('masterUid').val() === auth.uid && newData.child('mode').val() === data.child('mode').val() && newData.child('resetVersion').val() === data.child('resetVersion').val()) || (data.child('masterUid').val() === auth.uid && newData.child('masterUid').val() === data.child('masterUid').val() && newData.child('resetVersion').val() === data.child('resetVersion').val() + 1) || (data.exists() && data.child('masterUid').val() === auth.uid && !newData.exists()))))"
       }
     },
     "sessionPresence": {
@@ -14,7 +14,7 @@
         "$uid": {
           ".read": "auth != null && auth.uid === $uid",
           "$connectionId": {
-            ".write": "auth != null && auth.uid === $uid && $roomId.matches(/^[1-9][0-9]?$/)",
+            ".write": "auth != null && auth.uid === $uid && ($roomId.matches(/^[1-9][0-9]?$/) || $roomId.matches(/^(1702|1358|1321|1398|1342|1365|1376|1402)$/)) && (!$roomId.matches(/^[0-9]{4}$/) || (newData.child('role').val() === 'master' && newData.child('accessCode').val() === $roomId))",
             "firstName": { ".validate": "newData.isString() && newData.val().length <= 60" },
             "lastName": { ".validate": "newData.isString() && newData.val().length <= 60" },
             "role": { ".validate": "newData.val() === 'player' || newData.val() === 'master'" },

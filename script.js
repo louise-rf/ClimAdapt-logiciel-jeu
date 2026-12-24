@@ -17,6 +17,7 @@ let sessionRole = null;
 let appBootstrapped = false;
 let masterClaimAttempted = false;
 let selectedRoomNumber = null;
+let isTrainingRoom = false;
 let actionsCsvSnapshot = "";
 let actionsCsvPollHandle = null;
 let lastModeRulesShown = 0;
@@ -32,6 +33,8 @@ let participantConnectionId = null;
 let sessionSheetQueueSessionId = null;
 let unsubscribeFirebaseAuth = null;
 let stopParticipantPresence = null;
+let firebaseInitializationPromise = null;
+let modeChangeInFlight = false;
 
 const DEFAULT_ACTIONS_CSV_PATH =
   document.body?.dataset.actionsCsv || "actions_selection.csv";
@@ -67,10 +70,13 @@ const ACCESS_CODES = {
   "1321": "master",
   "1398": "master",
   "1342": "master",
+  "1365": "master",
   "1376": "master",
+  "1402": "master",
 };
 const MIN_ROOM_NUMBER = 1;
 const MAX_ROOM_NUMBER = 99;
+const TRAINING_ROOM_LABEL = "Session entra\u00eenement";
 const CLIMATE_RISK_OPTIONS = Object.freeze([
   "Chaleur extrême",
   "Feux de forêt",
@@ -138,12 +144,22 @@ function buildRoomPath(roomNumber) {
   return `rooms/${roomNumber}`;
 }
 
-function parseRoomNumber(value) {
+function isTrainingRoomCode(value) {
+  const normalizedValue = String(value || "").trim();
+  return /^\d{4}$/.test(normalizedValue) && ACCESS_CODES[normalizedValue] === "master";
+}
+
+function parseRoomSelection(value) {
   const normalizedValue = String(value || "").trim();
 
-  if (!/^\d{1,2}$/.test(normalizedValue)) {
-    return null;
+  if (isTrainingRoomCode(normalizedValue)) {
+    return {
+      roomNumber: normalizedValue,
+      isTraining: true,
+    };
   }
+
+  if (!/^\d{1,2}$/.test(normalizedValue)) return null;
 
   const roomNumber = Number(normalizedValue);
   if (
@@ -154,7 +170,14 @@ function parseRoomNumber(value) {
     return null;
   }
 
-  return roomNumber;
+  return {
+    roomNumber: String(roomNumber),
+    isTraining: false,
+  };
+}
+
+function parseRoomNumber(value) {
+  return parseRoomSelection(value)?.roomNumber || null;
 }
 
 function getTodayDateString() {
@@ -875,7 +898,11 @@ function setRoleBadge(text) {
 function setRoomBadge(roomNumber) {
   const roomBadge = document.getElementById("roomBadge");
   if (roomBadge) {
-    roomBadge.textContent = roomNumber ? `Room ${roomNumber}` : "Room -";
+    roomBadge.textContent = isTrainingRoom
+      ? TRAINING_ROOM_LABEL
+      : roomNumber
+        ? `Room ${roomNumber}`
+        : "Room -";
   }
 }
 
@@ -918,6 +945,7 @@ function consumeRoomDeletionNotice() {
 function resetToInitialRoomGate(message) {
   stopParticipantPresence?.();
   stopParticipantPresence = null;
+  firebaseInitializationPromise = null;
   unsubscribeFirebaseAuth?.();
   unsubscribeFirebaseAuth = null;
   if (roomRef) {
@@ -933,7 +961,9 @@ function resetToInitialRoomGate(message) {
   masterAccessCode = "";
   participantConnectionId = null;
   sessionSheetQueueSessionId = null;
+  modeChangeInFlight = false;
   selectedRoomNumber = null;
+  isTrainingRoom = false;
   currentUser = null;
   isMaster = false;
   appBootstrapped = false;
@@ -1418,7 +1448,7 @@ async function bootstrapApp(role) {
 
   try {
     await loadActionCatalogOptions();
-    initFirebase();
+    await initFirebase();
     await loadActionsFromCSV(getRoomActionsCatalogPath(DEFAULT_ROOM_STATE));
     startActionsCsvPolling();
     showAppShell();
@@ -1431,7 +1461,16 @@ async function bootstrapApp(role) {
   } catch (error) {
     console.error(error);
     appBootstrapped = false;
-    setRoleGateError("Impossible de démarrer la partie.");
+    const permissionDenied = String(error?.code || "")
+      .toUpperCase()
+      .includes("PERMISSION_DENIED");
+    setRoleGateError(
+      permissionDenied
+        ? isTrainingRoom
+          ? "La session d'entrainement est inaccessible. Publiez les nouvelles regles Firebase ou reinitialisez-la depuis le navigateur qui l'a creee."
+          : "Cette room est inaccessible avec les regles Firebase actuelles."
+        : "Impossible de démarrer la partie."
+    );
 
     if (submit) {
       submit.disabled = false;
@@ -1460,22 +1499,25 @@ function handleRoomNumberSubmit() {
   }
 
   const input = document.getElementById("roomNumberInput");
-  const roomNumber = parseRoomNumber(input?.value);
+  const roomSelection = parseRoomSelection(input?.value);
 
-  if (!roomNumber) {
+  if (!roomSelection) {
     setRoomGateError("Saisissez un numéro de room entre 1 et 99.");
     return;
   }
 
-  selectedRoomNumber = roomNumber;
-  setRoomBadge(roomNumber);
+  selectedRoomNumber = roomSelection.roomNumber;
+  isTrainingRoom = roomSelection.isTraining;
+  setRoomBadge(selectedRoomNumber);
   setRoomGateError("");
   setRoleGateError("");
   showRoleGateStep();
 
   const label = document.getElementById("selectedRoomLabel");
   if (label) {
-    label.textContent = `Room ${roomNumber}`;
+    label.textContent = isTrainingRoom
+      ? TRAINING_ROOM_LABEL
+      : `Room ${selectedRoomNumber}`;
   }
 
   document.getElementById("roleCodeInput")?.focus();
@@ -1495,6 +1537,11 @@ function handleRoleCodeSubmit() {
   const role = ACCESS_CODES[normalizedCode];
 
   if (!role) {
+    setRoleGateError("Code invalide.");
+    return;
+  }
+
+  if (isTrainingRoom && (role !== "master" || normalizedCode !== selectedRoomNumber)) {
     setRoleGateError("Code invalide.");
     return;
   }
@@ -3331,7 +3378,7 @@ function updatePermissionUI() {
   }
 
   modeButtons.forEach((button) => {
-    button.disabled = !roleIsMaster;
+    button.disabled = !roleIsMaster || modeChangeInFlight;
     button.title = roleIsMaster
       ? ""
       : "Réservé au maître de partie";
@@ -3347,7 +3394,7 @@ function updatePermissionUI() {
   }
 
   if (startBtn) {
-    startBtn.disabled = !roleIsMaster || !hasTopRisks;
+    startBtn.disabled = !roleIsMaster || !hasTopRisks || modeChangeInFlight;
     startBtn.title = !roleIsMaster
       ? "Réservé au maître de partie"
       : hasTopRisks
@@ -4153,6 +4200,7 @@ function startActionsCsvPolling() {
 
 async function enqueueSessionSheetExport(state) {
   if (
+    isTrainingRoom ||
     !firebaseDb ||
     !selectedRoomNumber ||
     !currentUser ||
@@ -4182,7 +4230,9 @@ async function enqueueSessionSheetExport(state) {
     const errorCode = String(error?.code || "").trim();
     console.error("Impossible de preparer l'export Google Sheets.", error);
     if (errorCode.toUpperCase().includes("PERMISSION_DENIED")) {
-      // La session peut continuer meme si la file Google Sheets n'est pas accessible.
+      showMessage(
+        "La session est lancee, mais Firebase refuse le suivi Google Sheets. Publiez les regles Firebase a jour puis rechargez le jeu."
+      );
     } else if (errorCode.toUpperCase().includes("NETWORK")) {
       showMessage(
         "La session est lancee, mais la connexion Firebase est indisponible. Rechargez la page puis reessayez."
@@ -4198,16 +4248,20 @@ async function enqueueSessionSheetExport(state) {
 
 async function ensureMasterSessionSheetTracking(stateOverride = null) {
   if (
+    isTrainingRoom ||
     sessionRole !== "master" ||
     !roomRef ||
-    !currentUser ||
-    !participantConnectionId
+    !currentUser
   ) {
     return false;
   }
 
   let state = normalizeRoomState(stateOverride || roomState || DEFAULT_ROOM_STATE);
   if (state.mode < 1 || !state.sessionId || !state.sessionStartedAt) {
+    return false;
+  }
+
+  if (!state.masterConnectionId && !participantConnectionId) {
     return false;
   }
 
@@ -4310,9 +4364,14 @@ function trackParticipantPresence() {
 
 function initFirebase() {
   if (!window.firebase) {
-    showMessage("Firebase SDK manquant.");
-    return;
+    return Promise.reject(new Error("Firebase SDK manquant."));
   }
+
+  if (firebaseInitializationPromise) {
+    return firebaseInitializationPromise;
+  }
+
+  firebaseInitializationPromise = new Promise((resolve, reject) => {
 
   const firebaseAppName = getFirebaseAppName(sessionRole);
 
@@ -4343,29 +4402,35 @@ function initFirebase() {
       return;
     }
 
-    await ensureRoomExists();
-    if (roomRef !== activeRoomRef) return;
-    isMaster = isCurrentUserMaster();
-    updatePermissionUI();
-    maybeRender();
+    try {
+      await ensureRoomExists();
+      if (roomRef !== activeRoomRef) return;
+      isMaster = isCurrentUserMaster();
+      updatePermissionUI();
+      maybeRender();
 
-    if (sessionRole === "master") {
-      await claimMasterControl();
+      if (sessionRole === "master") {
+        await claimMasterControl();
+      }
+
+      if (roomRef !== activeRoomRef) return;
+      trackParticipantPresence();
+      ensureRoomSubscription(resolve, reject);
+    } catch (error) {
+      console.error(error);
+      reject(error);
     }
-
-    if (roomRef !== activeRoomRef) return;
-    trackParticipantPresence();
-    ensureRoomSubscription();
   });
 
   if (!firebaseAuth.currentUser) {
     firebaseAuth.signInAnonymously().catch((error) => {
       console.error(error);
-      showMessage(
-        "Connexion anonyme Firebase impossible. Active l'authentification anonyme."
-      );
+      reject(error);
     });
   }
+  });
+
+  return firebaseInitializationPromise;
 }
 
 async function ensureRoomExists() {
@@ -4375,12 +4440,22 @@ async function ensureRoomExists() {
 
   try {
     await roomRef.transaction((current) => {
+      if (
+        current &&
+        isTrainingRoom &&
+        current.masterUid &&
+        current.masterUid !== currentUser?.uid
+      ) {
+        throw new Error("Cette session d'entrainement appartient a un autre maitre.");
+      }
+
       if (current) {
         return current;
       }
 
       return {
         ...DEFAULT_ROOM_STATE,
+        ...(isTrainingRoom && currentUser ? { masterUid: currentUser.uid } : {}),
         updatedAt: Date.now(),
       };
     });
@@ -4408,15 +4483,15 @@ async function claimMasterControl() {
     });
 
     if (!result.committed) {
-      showMessage("Le maître de partie n'a pas pu être revendiqué sur Firebase.");
+      throw new Error("Le maître de partie n'a pas pu être revendiqué sur Firebase.");
     }
   } catch (error) {
     console.error(error);
-    showMessage("Le maître de partie n'a pas pu être revendiqué sur Firebase.");
+    throw error;
   }
 }
 
-function ensureRoomSubscription() {
+function ensureRoomSubscription(onReady = null, onError = null) {
   if (roomSubscribed || !roomRef || !currentUser) {
     return;
   }
@@ -4429,6 +4504,7 @@ function ensureRoomSubscription() {
       }
 
       redirectToInitialRoomScreen("La room a été réinitialisée.");
+      onError?.(new Error("La room Firebase n'existe plus."));
       return;
     }
 
@@ -4457,6 +4533,10 @@ function ensureRoomSubscription() {
     }
 
     maybeRender();
+    onReady?.();
+  }, (error) => {
+    roomSubscribed = false;
+    onError?.(error);
   });
 }
 
@@ -4571,10 +4651,12 @@ async function handleMasterRiskSetupSubmit() {
 }
 
 async function requestSelectionToggle(actionId) {
-  if (!roomRef) {
+  if (!roomRef || modeChangeInFlight) {
     return;
   }
 
+  const expectedMode = Number(roomState?.mode) || 0;
+  const expectedResetVersion = Number(roomState?.resetVersion) || 0;
   let blockedByBudget = false;
   let blockedByActionLimit = false;
 
@@ -4583,6 +4665,13 @@ async function requestSelectionToggle(actionId) {
       const next = normalizeRoomState(current);
       const key = String(actionId);
       const now = Date.now();
+
+      if (
+        (expectedMode && next.mode !== expectedMode) ||
+        (expectedResetVersion && next.resetVersion !== expectedResetVersion)
+      ) {
+        return;
+      }
 
       if (next.selectedIds[key]) {
         delete next.selectedIds[key];
@@ -4651,13 +4740,15 @@ async function requestModeChange(nextMode) {
     return;
   }
 
-  if (nextMode === 2 && !participantConnectionId && !roomState?.masterConnectionId) {
-    showMessage("Connexion en cours : attendez quelques instants avant de lancer la manche 2.");
+  if (modeChangeInFlight) {
     return;
   }
-  const newSessionId = roomRef.push().key;
-  let committedState = null;
+
+  modeChangeInFlight = true;
+  updatePermissionUI();
   try {
+    const newSessionId = roomRef.push().key;
+    let committedState = null;
     const changeMode = (current) => {
       if (!current || current.masterUid !== currentUser.uid) return;
       const next = normalizeRoomState(current);
@@ -4740,16 +4831,22 @@ async function requestModeChange(nextMode) {
     const result = await roomRef.transaction(changeMode);
     if (!result.committed) return;
     committedState = normalizeRoomState(result.snapshot.val());
+    roomState = committedState;
+    roomReady = true;
+    resetOtherCategoryClientState();
+    maybeRender();
+
+    if (nextMode >= 1 && nextMode <= 4) {
+      ensureMasterSessionSheetTracking(committedState).catch((error) => {
+        console.error("Impossible de relancer le suivi Google Sheets.", error);
+      });
+    }
   } catch (error) {
     console.error(error);
     showMessage("Impossible de changer de manche.");
-    return;
-  }
-
-  resetOtherCategoryClientState();
-
-  if (nextMode === 1) {
-    await ensureMasterSessionSheetTracking(committedState);
+  } finally {
+    modeChangeInFlight = false;
+    updatePermissionUI();
   }
 }
 

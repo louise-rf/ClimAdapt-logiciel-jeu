@@ -3,7 +3,7 @@
 Le tableau est deja renseigne dans `Code.gs` :
 https://docs.google.com/spreadsheets/d/1_Pimgt6AG8a042dUVTxcAikgURMiXxgFg8IZcF6JDdc/edit
 
-Une ligne par session est creee apres le lancement de la manche 1, generalement sous une a deux minutes. La meme ligne est mise a jour pendant les manches 1 et 2, ainsi que pendant l'interlude de reflexion (mode interne 4), pour ajouter les joueurs arrives entre-temps. Elle est figee quand la vraie manche 3 (amelioration, mode interne 3) commence. Le traitement tourne chez Google : ton ordinateur peut etre eteint et tous les codes maitres fonctionnent.
+Une ligne par partie classique est creee apres le lancement de la manche 1, generalement sous une a deux minutes. La meme ligne est mise a jour pendant les manches 1 et 2, ainsi que pendant l'interlude de reflexion (mode interne 4), pour ajouter les joueurs arrives entre-temps. Elle est figee quand la vraie manche 3 (amelioration, mode interne 3) commence. Les sessions d'entrainement ne sont jamais envoyees dans Google Sheets. Le traitement tourne chez Google : ton ordinateur peut etre eteint et tous les codes maitres fonctionnent.
 
 Les colonnes existantes sont reconnues : **Date**, **ID maitre du jeu** (le code saisi), **Numero room**, **Nombre de joueurs**, puis **Joueur 1** a **Joueur 22**. Chaque joueur occupe une colonne avec son prenom et son nom. Les maitres ne sont pas comptes comme joueurs. Au-dela de 22 joueurs, des colonnes supplementaires sont ajoutees. Une colonne technique masquee `_Session ClimAdapt` evite les doublons ; ne pas la supprimer. Les autres titres et donnees existants sont conserves.
 
@@ -33,7 +33,7 @@ firebase.cmd deploy --only database,hosting --project climadapt-akteo-multi
 
 Cette commande publie le site et les regles de la base, sans Cloud Functions. Le forfait Firebase Spark suffit dans ses limites gratuites. L'ancienne fonction d'e-mail et son mot de passe local ont ete supprimes. Aucun mot de passe Gmail ne doit etre copie dans le tableau ou Apps Script.
 
-Apres publication, recharge le jeu sur les navigateurs utilises. Pour verifier : rejoins une salle avec un code maitre et un autre navigateur comme joueur, lance la manche 1 et attends une a deux minutes : une ligne doit apparaitre. Fais ensuite rejoindre un autre joueur pendant la manche 2 ou l'interlude ; la meme ligne doit etre completee au passage suivant. Passe enfin a la vraie manche 3 : la ligne est alors figee et un joueur arrivant ensuite n'est pas ajoute. Recliquer sur une manche ou recharger la page ne cree pas de doublon. La reinitialisation du jeu supprime la presence et la file technique de la room afin que le meme numero puisse etre reutilise.
+Apres publication, recharge le jeu sur les navigateurs utilises. Pour verifier une partie classique : rejoins une salle avec un code maitre et un autre navigateur comme joueur, lance la manche 1 et attends une a deux minutes : une ligne doit apparaitre. Fais ensuite rejoindre un autre joueur pendant la manche 2 ou l'interlude ; la meme ligne doit etre completee au passage suivant. Passe enfin a la vraie manche 3 : la ligne est alors figee et un joueur arrivant ensuite n'est pas ajoute. Pour une session d'entrainement, aucune ligne ne doit apparaitre. Recliquer sur une manche ou recharger la page ne cree pas de doublon. La reinitialisation du jeu supprime la presence et la file technique de la room afin que le meme numero puisse etre reutilise.
 
 ## Depannage
 

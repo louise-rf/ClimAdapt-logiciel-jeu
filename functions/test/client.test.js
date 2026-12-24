@@ -15,6 +15,39 @@ test("les fichiers publics restent identiques aux fichiers racine", () => {
   new vm.Script(source);
 });
 
+test("tous les codes maitres peuvent ouvrir une room d entrainement", () => {
+  const context = vm.createContext({
+    ACCESS_CODES: {
+      "0000": "player",
+      "1702": "master",
+      "1358": "master",
+      "1321": "master",
+      "1398": "master",
+      "1342": "master",
+      "1365": "master",
+      "1376": "master",
+      "1402": "master",
+    },
+    MIN_ROOM_NUMBER: 1,
+    MAX_ROOM_NUMBER: 99,
+  });
+  vm.runInContext(
+    extract("function isTrainingRoomCode(", "function getTodayDateString("),
+    context
+  );
+
+  for (const code of ["1702", "1358", "1321", "1398", "1342", "1365", "1376", "1402"]) {
+    const selection = context.parseRoomSelection(code);
+    assert.equal(selection.roomNumber, code);
+    assert.equal(selection.isTraining, true);
+  }
+  const normalSelection = context.parseRoomSelection("07");
+  assert.equal(normalSelection.roomNumber, "7");
+  assert.equal(normalSelection.isTraining, false);
+  assert.equal(context.parseRoomSelection("0000"), null);
+  assert.equal(context.parseRoomSelection("1703"), null);
+});
+
 test("la session est suivie des le mode 1 et se fige a la vraie manche 3", async () => {
   let state = {
     mode: 0, masterUid: "master", resetVersion: 0,
@@ -36,6 +69,7 @@ test("la session est suivie des le mode 1 et se fige a la vraie manche 3", async
     firebaseDb: { ref: (path) => ({ set: async (value) => { queue[path] = value; } }) },
     currentUser: { uid: "master" }, isCurrentUserMaster: () => true,
     participantConnectionId: "private-connection", masterAccessCode: "0172",
+    modeChangeInFlight: false, updatePermissionUI: () => {}, maybeRender: () => {},
     creditBudgetHalfUnits: 0,
     playerSessionProfile: { firstName: "Louise", lastName: "Ruffin" },
     firebase: { database: { ServerValue: { TIMESTAMP: serverTime } } },
@@ -71,6 +105,9 @@ test("la session est suivie des le mode 1 et se fige a la vraie manche 3", async
   assert.equal(event.masterUid, "master");
   assert.deepEqual(Object.keys(event).sort(), ["exported", "masterConnectionId", "masterUid", "roomNumber", "sessionId", "sessionStartedAt"]);
 
+  // La manche 2 reste accessible meme si la presence vient de se reconnecter.
+  context.participantConnectionId = null;
+  context.roomState = { masterConnectionId: null };
   await vm.runInContext("requestModeChange(2)", context);
   assert.equal(state.mode, 2);
   assert.equal(state.sessionId, "session-1");
